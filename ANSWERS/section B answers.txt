@@ -1,0 +1,199 @@
+B1.
+
+SELECT d.name AS driver,
+       COALESCE(r.name, 'Direct') AS referred_by
+FROM drivers d
+LEFT JOIN drivers r ON d.referred_by = r.driver_id
+ORDER BY d.driver_id;
+
+Output:
+driver   referred_by
+Arjun    Direct
+Bela     Arjun
+Chirag   Arjun
+Dimple   Bela
+Eshan    Bela
+Farah    Direct
+Gopal    Chirag
+
+
+B2.
+
+SELECT d.name,
+       COUNT(r.ride_id) AS completed_rides
+FROM drivers d
+LEFT JOIN rides r
+       ON r.driver_id = d.driver_id
+      AND r.status = 'Completed'
+GROUP BY d.driver_id, d.name
+ORDER BY completed_rides DESC, d.name;
+
+Output:
+name     completed_rides
+Arjun    2
+Chirag   2
+Eshan    2
+Bela     1
+Dimple   1
+Gopal    1
+Farah    0
+
+Why not WHERE: WHERE runs after the LEFT JOIN and removes the NULL rows, so drivers with 0 completed rides (Farah) disappear and it behaves like an INNER JOIN.
+
+
+B3.
+
+SELECT d.city,
+       COUNT(*) AS rides,
+       SUM(r.fare) AS total_fare,
+       ROUND(SUM(r.fare) * 1.0 / SUM(r.distance_km), 2) AS per_km
+FROM rides r
+JOIN drivers d ON r.driver_id = d.driver_id
+WHERE r.status = 'Completed'
+GROUP BY d.city
+HAVING SUM(r.fare) > 500
+ORDER BY total_fare DESC;
+
+Output:
+city     rides   total_fare   per_km
+Jaipur   4       1140         23.75
+Delhi    3       1130         22.83
+Mumbai   1       600          24.00
+
+
+B4.
+
+fares = np.array([250, 400, 320, 600, 280, 350, 220, 300, 450])
+km = np.array([10, 18.5, 14, 25, 12, 15, 9, 11, 19])
+
+1.
+fpk = np.round(fares / km, 2)
+print(fpk)
+print(fpk.max())
+
+Output:
+[25.   21.62 22.86 24.   23.33 23.33 24.44 27.27 23.68]
+27.27
+
+2.
+top3 = np.argsort(fpk)[::-1][:3]
+print(top3)
+
+Output:
+[7 0 6]
+
+
+B5.
+
+p = np.array([[0, 0], [3, 4], [6, 8]])
+diff = p[:, None, :] - p[None, :, :]
+print(diff.shape)
+
+dist = np.sqrt((diff ** 2).sum(axis=2))
+print(dist)
+
+Output:
+(3, 3, 2)
+[[ 0.  5. 10.]
+ [ 5.  0.  5.]
+ [10.  5.  0.]]
+
+
+B6.
+
+1.
+print(sensor.duplicated().sum())
+sensor = sensor.drop_duplicates()
+print(sensor.shape)
+
+Output:
+1
+(12, 5)
+
+2.
+sensor['zone'] = sensor['zone'].str.strip().str.title()
+print(sensor['zone'].value_counts())
+
+Output:
+zone
+North    4
+South    4
+East     4
+Name: count, dtype: int64
+
+3.
+print(sensor['temp'].isna().sum())
+
+Output:
+2
+
+
+B7.
+
+sensor.loc[sensor['temp'] > 100, 'temp'] = np.nan
+sensor['temp'] = sensor['temp'].fillna(sensor.groupby('device')['temp'].transform('mean'))
+
+sensor['ts'] = pd.to_datetime(sensor['ts'])
+print(sensor[sensor['device'] == 'D2'].sort_values('ts')['temp'])
+print(sensor[(sensor['device'] == 'D1') & (sensor['ts'] == '2026-11-01 09:00')]['temp'])
+
+Output:
+1     24.00
+4     24.50
+7     24.25
+10    24.25
+Name: temp, dtype: float64
+
+2    23.333333
+Name: temp, dtype: float64
+
+D2 final temps in time order: 24.0, 24.5, 24.25, 24.25 (D2 mean = (24.0 + 24.5) / 2 = 24.25)
+D1 at 9:00 filled with: 23.33 (D1 mean = (22.5 + 23.5 + 24.0) / 3)
+
+
+B8.
+
+fig, ax = plt.subplots(1, 2, figsize=(12, 5))
+
+sns.lineplot(data=sensor, x='ts', y='temp', hue='device', marker='o', ax=ax[0])
+ax[0].set_title('Temperature over time by device')
+
+sns.boxplot(data=sensor, x='zone', y='humidity', ax=ax[1])
+ax[1].set_title('Humidity by zone')
+
+plt.tight_layout()
+plt.show()
+
+
+B9.
+
+1.
+from airflow.sdk import dag, task
+
+@task.bash
+def process():
+    return 'echo "processing {{ ds }}: {{ data_interval_start }} to {{ data_interval_end }}"'
+
+2.
+{{ ds }} becomes 2026-12-03
+
+3.
+In an f-string Python treats {{ }} as an escaped brace and turns {{ ds }} into { ds } before Airflow sees it, so Jinja gets no template to render.
+
+
+B10.
+
+Start: Wed 9 Dec 2026 00:00, End: Tue 15 Dec 2026 23:59 (Asia/Kolkata), catchup=True
+
+1. CronTriggerTimetable("30 18 * * MON-FRI", timezone="Asia/Kolkata")
+5 runs, at 18:30 on:
+Wed 9 Dec, Thu 10 Dec, Fri 11 Dec, Mon 14 Dec, Tue 15 Dec
+
+2. CronTriggerTimetable("0 */6 * * SAT-SUN", timezone="Asia/Kolkata")
+8 runs, every 6 hours on the weekend:
+Sat 12 Dec 00:00, 06:00, 12:00, 18:00
+Sun 13 Dec 00:00, 06:00, 12:00, 18:00
+
+3. DeltaTriggerTimetable(duration(days=3))
+3 runs:
+Wed 9 Dec 00:00, Sat 12 Dec 00:00, Tue 15 Dec 00:00

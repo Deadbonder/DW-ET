@@ -1,0 +1,93 @@
+C1. (code: C1.sql)
+
+Output:
+ name  |  city  | total_fare | city_avg | pct_above | referred_by
+-------+--------+------------+----------+-----------+------------
+ Eshan | Delhi  |        730 |   565.00 |     29.20 | Bela
+ Arjun | Jaipur |        600 |   570.00 |      5.26 | Direct
+
+Why Dimple (Mumbai) is not in the result: Dimple is the only Mumbai driver with completed rides (Farah has none and Dimple's ride 309 was cancelled), so the Mumbai average is her own 600, and 600 is not above 600.
+
+
+C2. (code: C2.sql)
+
+(a) Output:
+rider  rides  spend  segment
+R1     3      870    Premium
+R2     2      680    Regular
+R4     3      1400   Premium
+R5     1      220    Low
+
+(R3 has no Completed rides, both were cancelled.)
+
+(b) Output:
+segment  riders  total_spend
+Premium  2       2270
+Regular  1       680
+Low      1       220
+
+(c) Output:
+status     rides
+Completed  9
+Cancelled  2
+Unknown    1
+
+(d) Output:
+name    total_rides  cancelled  cancel_pct
+Dimple  2            1          50.00
+Arjun   3            1          33.33
+
+
+C3. (code: C3.py)
+
+a. Duplicates removed (12 rows left), zone stripped and Title-cased, ts converted to datetime, hour added.
+b. temp above 100 (999) set to NaN, temp filled with device mean, humidity filled with zone median.
+   The missing humidity (D2, South, 9:00) is filled with 52.0 (South median of 50, 52, 53).
+
+c. Output:
+device     D1     D2    D3
+hour
+8       22.50  24.00  29.5
+9       23.33  24.50  30.5
+10      23.50  24.25  31.0
+11      24.00  24.25  32.0
+
+d. Output:
+        readings  avg_temp  max_temp  avg_humidity
+device
+D1             4     23.33      24.0         46.50
+D2             4     24.25      24.5         51.75
+D3             4     30.75      32.0         61.25
+
+e. 5 readings are hot (above zone mean: North 23.33, South 24.25, East 30.75).
+
+
+C4. (code: C4.py, plot: Screenshots/QuesC4.png)
+
+a. 2x2 figure: bar plot of total Completed fare by city, histogram of fare, scatter of distance vs fare by status, line chart of Completed fare per day.
+
+b. Highest Completed fare city: Jaipur, 1140 (Delhi 1130, Mumbai 600, Pune 300).
+   Highest Completed fare day: 2026-11-03, 920 (rides 304 + 305).
+   Distance vs fare: strong positive, almost linear relationship (correlation 0.99); longer rides cost more, about 22-27 per km.
+
+
+C5. (code: C5.py)
+
+DAG:
+[extract] --> [transform] --> [load] --> [archive]
+
+(i) 4 runs, one per daily interval: 1->2 Dec, 2->3 Dec, 3->4 Dec, 4->5 Dec
+    (a run is created while its interval start is <= end_date 4 Dec 23:59).
+
+(ii) First run's data interval: 1 Dec 2026 00:00 -> 2 Dec 2026 00:00 (Asia/Kolkata).
+     It actually starts at 2 Dec 2026 00:00, at the end of its interval, once the day's data is complete.
+
+(iii) XCom values are stored in the Airflow metadata database (the xcom table).
+
+Output (first run):
+extract:   SELECT * FROM rides WHERE ride_date >= '2026-12-01 00:00:00+05:30' AND ride_date < '2026-12-02 00:00:00+05:30'
+           returned {'rows': 120, 'day': '2026-12-01'}
+transform: returned 115
+load:      loaded 115 rows for 2026-12-01
+archive:   archiving 2026-12-01
+DagRun state: success
